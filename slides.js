@@ -212,7 +212,19 @@ export function draw(canvas, deck, index, photos) {
   const brand = style('brand').label
   const showLogo = logo.source !== 'none' && (brand || logo.source !== 'default')
   if (showLogo) graphic('logo', 105, 94, s => {
-    if (s.source !== 'default') return picture(ctx, photos.get(s.source), s)
+    if (s.source !== 'default') {
+      const img = photos.get(s.source)
+      if (s.fit !== 'circle') return picture(ctx, img, s)
+      const size = Math.min(s.width, s.height)
+      ctx.translate((s.width - size) / 2, (s.height - size) / 2)
+      ctx.beginPath()
+      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+      ctx.clip()
+      picture(ctx, img, { ...s, width: size, height: size })
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = size / 15 // Clipping leaves the inner half of the stroke visible.
+      return ctx.stroke()
+    }
     ctx.scale(s.width / 66, s.height / 66)
     ctx.translate(33, 33)
     for (let n = 0; n < 12; n++) {

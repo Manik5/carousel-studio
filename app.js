@@ -422,6 +422,7 @@ function renderInspector(field, style = selectedStyle()) {
   $('dimensions').hidden = $('graphicFields').hidden = !graphic
   $('crop').hidden = !image && !customLogo
   $('fitField').hidden = !customLogo && !(image && item().photo)
+  $('circleFit').hidden = !customLogo
   $('lineField').hidden = !['title', 'body'].includes(key)
   $('missing').hidden = !!box
   $('missing').textContent = ({
@@ -846,7 +847,7 @@ $('photoFile').onchange = $('logoFile').onchange = async e => {
     if (src.length > (logo ? 1600000 : 6000000)) return notify('Choose a smaller image.')
     await loadPhoto(src)
     if (deck.slides.includes(target)) change(() => {
-      if (logo) return setStyle(deck, target, 'logo', { source: src, fit: 'contain' }, all)
+      if (logo) return setStyle(deck, target, 'logo', { source: src, fit: 'circle' }, all)
       target.photo = src
       if (target.layout === 'Text') target.layout = 'Below'
     })
