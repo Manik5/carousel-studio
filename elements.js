@@ -45,14 +45,17 @@ export function defaultStyle(deck, slide, key) {
     handle: { size: 34, label: deck.handle },
     number: { size: 32, align: 'right' },
     image: { width: 1080, height: full ? deck.height : band },
-    logo: { width: 66, height: 66, color: slide.detail, source: 'default' },
+    logo: { width: 66, height: 66, color: slide.detail, source: 'default', frame: 'circle' },
     arrow: { width: 100, height: 54 }
   }
-  return {
+  const style = {
     x: 0, y: 0, font: 'Sans', weight: 550, color: slide.text, align: 'left', tracking: 0,
     angle: 0, opacity: 100, zoom: 100, panX: 50, panY: 50, fit: 'cover',
     ...defaults[key], ...styleFor(deck, slide, key)
   }
+  // Older uploads saved a rectangular fit automatically, before logos had a frame choice.
+  if (key === 'logo') style.fit = style.frame
+  return style
 }
 
 export const fontCache = new Map()

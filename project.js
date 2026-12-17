@@ -25,6 +25,7 @@ function validStyles(styles, faces) {
       if (name === 'source') return key === 'logo' && (['none', 'default'].includes(value)
         || (validString(value, 1600000) && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value)))
       if (name === 'align') return ['left', 'center', 'right'].includes(value)
+      if (name === 'frame') return key === 'logo' && ['circle', 'cover', 'contain'].includes(value)
       if (name === 'fit') return ['cover', 'contain'].includes(value) || (key === 'logo' && value === 'circle')
       return name === 'color' && validString(value, 7) && /^#[a-f0-9]{6}$/i.test(value)
     })

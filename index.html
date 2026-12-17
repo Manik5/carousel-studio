@@ -7,7 +7,14 @@
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="assets/fflate.min.js"></script>
-  <script type="module" src="app.js"></script>
+  <script type="importmap">
+    { "imports": {
+      "./elements.js": "./elements.js?v=2",
+      "./slides.js": "./slides.js?v=2",
+      "./project.js": "./project.js?v=2"
+    } }
+  </script>
+  <script type="module" src="app.js?v=2"></script>
 </head>
 <body>
   <header>
@@ -93,6 +100,13 @@
             <button class="outline" id="uploadLogo"><i data-icon="upload"></i>Upload logo</button>
             <input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
             <div class="row"><button id="defaultLogo">Use default</button><button id="hideLogo">Hide logo</button></div>
+            <div id="logoFrame">
+              <label for="frame">Logo frame</label>
+              <select id="frame" data-prop="frame">
+                <option value="circle">Circle with white border</option>
+                <option value="cover">Fill frame</option><option value="contain">Fit inside</option>
+              </select>
+            </div>
           </div>
           <label id="elementColor">Color<input type="color" data-prop="color"></label>
           <div class="fields" id="dimensions">
@@ -109,7 +123,6 @@
             <input id="opacity" type="range" data-prop="opacity">
             <div id="crop">
               <label id="fitField">Image fit<select data-prop="fit">
-                <option id="circleFit" value="circle">Circle with white border</option>
                 <option value="cover">Fill frame</option><option value="contain">Fit inside</option>
               </select></label>
               <label for="cropZoom">Crop zoom <output></output></label>
