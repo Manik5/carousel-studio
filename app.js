@@ -1,6 +1,7 @@
 import { artworks, paint } from './art.js'
 import { themes, colors, layouts, fonts, example, slide, draw } from './slides.js'
-import { limit, readProject, fromText, fromTopic, createSlides, openDraft } from './project.js'
+import { limit, projectLimit, readProject, fromText, fromTopic, createSlides, openDraft } from './project.js'
+import { elements, families, ranges, defaultStyle, setStyle, resetStyle, registerFont } from './elements.js'
 
 const $ = id => document.getElementById(id)
 const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn)
@@ -55,10 +56,19 @@ async function digest(text) {
   return btoa(String.fromCharCode(...new Uint8Array(hash)))
 }
 
-async function parseFile(raw) {
-  const project = readProject(raw)
-  for (const slide of project.slides) if (slide.photo) await loadPhoto(slide.photo)
+function imageSources(project) {
+  return [project, ...project.slides].flatMap(s => [s.photo, s.styles?.logo?.source])
+    .filter(src => src?.startsWith('data:image/'))
+}
+
+async function prepare(project) {
+  for (const face of project.typefaces || []) await registerFont(face.data)
+  for (const src of imageSources(project)) await loadPhoto(src)
   return project
+}
+
+function parseFile(raw) {
+  return prepare(readProject(raw))
 }
 
 function loadLinked(project) {
@@ -81,7 +91,7 @@ function scheduleFileWrite() {
 }
 
 async function checkFile(force = false) {
-  if (!linked || paused || checking || fileTimer) return
+  if (!linked || paused || checking || fileTimer || drag) return
   const remote = linked
   const current = serial
   const changed = () => remote !== linked || serial !== current
@@ -90,14 +100,14 @@ async function checkFile(force = false) {
     const file = await remote.handle.getFile()
     const version = file.size + '/' + file.lastModified
     if (!force && !remote.dirty && stamp === version) return
-    if (file.size > 125000000) throw Error()
+    if (file.size > projectLimit) throw Error()
     const raw = await file.text()
     const base = await digest(raw)
     if (changed()) return
     if (!remote.dirty) {
       if (base !== remote.base) {
         const updated = await parseFile(raw)
-        if (changed() || document.querySelector('dialog[open]')) return
+        if (changed() || drag || document.querySelector('dialog[open]')) return
         remote.base = base
         loadLinked(updated)
         notify('Loaded changes from the linked file.')
@@ -169,7 +179,7 @@ linkButton.onclick = async () => {
     })
     if (await handle.requestPermission(writeAccess) !== 'granted') throw Error()
     const file = await handle.getFile()
-    if (file.size > 125000000) throw Error()
+    if (file.size > projectLimit) throw Error()
     const raw = await file.text()
     const project = await parseFile(raw)
     const base = await digest(raw)
@@ -262,7 +272,7 @@ function change(edit, field) {
   redo.length = 0
   edit()
   if (!field && photos.size) {
-    const used = new Set([deck, ...undo.map(state => state.deck)].flatMap(d => d.slides.map(s => s.photo)))
+    const used = new Set([deck, ...undo.map(state => state.deck)].flatMap(imageSources))
     for (const src of photos.keys()) if (!used.has(src)) photos.delete(src)
   }
   render(field)
@@ -332,6 +342,209 @@ function thumbnail(i) {
   $('slides').append(button)
 }
 
+let boxes = [], drag, allSlides = false, fontsShown, familyKey
+const element = $('element')
+const selectedBox = () => boxes.find(box => box.key === element.value)
+function selectedStyle() {
+  const style = defaultStyle(deck, item(), element.value)
+  if (selectedBox()?.size) style.size = selectedBox().size
+  return style
+}
+const properties = [...$('edit').querySelectorAll('[data-prop]')]
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
+const constrain = (name, n) => clamp(Math.round(n), ...ranges[name])
+
+for (const [key, name] of Object.entries(elements)) element.add(new Option(name, key))
+for (const n of [100, 200, 300, 400, 450, 500, 550, 600, 650, 700, 750, 800, 900])
+  document.querySelector('[data-prop=weight]').add(new Option(n, n))
+
+function selectElement(key) {
+  element.value = key
+  document.querySelector('[data-tab=edit]').click()
+}
+$('editLogo').onclick = () => selectElement('logo')
+$('editImage').onclick = () => selectElement('image')
+element.onchange = () => renderInspector()
+$('one').onclick = $('every').onclick = e => {
+  allSlides = e.currentTarget === $('every')
+  active($('one'), !allSlides)
+  active($('every'), allSlides)
+  renderInspector()
+}
+
+function updateStyle(patch, field) {
+  change(() => setStyle(deck, item(), element.value, patch, allSlides), field)
+}
+$('resetElement').onclick = () => change(() => resetStyle(deck, item(), element.value, allSlides))
+$('defaultLogo').onclick = () => updateStyle({ source: 'default' })
+$('hideLogo').onclick = () => updateStyle({ source: 'none' })
+
+for (const input of properties) {
+  const prop = input.dataset.prop
+  if (Object.hasOwn(ranges, prop)) [input.min, input.max] = ranges[prop]
+  input.oninput = () => {
+    if (!input.validity.valid || (input.type === 'number' && !input.value)) return
+    const numeric = Object.hasOwn(ranges, prop) || (prop === 'font' && /^\d+$/.test(input.value))
+    const value = numeric ? +input.value : input.value
+    const patch = { [prop]: value }
+    if (prop === 'font' && (numeric || value.startsWith('Serif'))) patch.weight = 400
+    updateStyle(patch, 'edit:' + prop)
+  }
+  input.onchange = () => {
+    editing = null
+    if (!input.validity.valid || !input.value) renderInspector()
+  }
+}
+
+function renderInspector(field, style = selectedStyle()) {
+  const key = element.value
+  const box = selectedBox()
+  const editingCanvas = !$('edit').hidden
+  $('paper').classList.toggle('selected', editingCanvas)
+  $('selection').hidden = !editingCanvas || !box
+  if (!editingCanvas) return
+  if (box) {
+    Object.assign($('selection').style, {
+      left: box.x / 1080 * 100 + '%', top: box.y / deck.height * 100 + '%',
+      width: box.w / 1080 * 100 + '%', height: box.h / deck.height * 100 + '%',
+      transform: 'rotate(' + (box.angle || 0) + 'deg)'
+    })
+  }
+  const graphic = ['image', 'logo', 'arrow'].includes(key)
+  const logo = key === 'logo', image = key === 'image'
+  const customLogo = logo && style.source.startsWith('data:')
+  const label = document.querySelector('[data-prop=label]')
+  label.maxLength = key === 'brand' ? 35 : 40
+  $('labelField').hidden = !['brand', 'handle'].includes(key)
+  $('elementText').hidden = graphic
+  $('elementColor').hidden = image || customLogo
+  $('logoActions').hidden = !logo
+  $('dimensions').hidden = $('graphicFields').hidden = !graphic
+  $('crop').hidden = !image && !customLogo
+  $('fitField').hidden = !customLogo && !(image && item().photo)
+  $('lineField').hidden = !['title', 'body'].includes(key)
+  $('missing').hidden = !!box
+  $('missing').textContent = ({
+    title: 'Add a headline in Content.', body: 'Add a description in Content.',
+    image: 'Choose media and a layout that shows it.', logo: 'Upload a logo or show the default mark with a display name.',
+    number: 'Enable slide numbers in Brand.', arrow: 'Enable the arrow in Brand. It is hidden on the last slide.'
+  })[key] || 'Enter text to show this element.'
+  if (fontsShown !== deck.typefaces || familyKey !== key) {
+    $('family').replaceChildren()
+    if (key === 'title') $('family').add(new Option('Editorial'))
+    for (const f of families) $('family').add(new Option(f === 'Sans' ? 'DM Sans' : f === 'Serif' ? 'Instrument Serif' : f, f))
+    deck.typefaces?.forEach((face, i) => $('family').add(new Option(face.name, i)))
+    fontsShown = deck.typefaces
+    familyKey = key
+  }
+  for (const input of properties) {
+    const prop = input.dataset.prop
+    if (field !== 'edit:' + prop) input.value = style[prop] ?? ''
+    if (input.type === 'range') input.previousElementSibling.querySelector('output').value = style[prop] + '%'
+  }
+  $('editHint').textContent = allSlides
+    ? 'Each property you change applies to this element on every slide. Reset clears its styling everywhere.'
+    : 'Drag to move. Drag the corner to resize. Reset restores the carousel style.'
+}
+
+function point(e) {
+  const rect = $('canvas').getBoundingClientRect()
+  return { x: (e.clientX - rect.left) * 1080 / rect.width, y: (e.clientY - rect.top) * deck.height / rect.height }
+}
+
+function localPoint(p, box) {
+  const dx = p.x - box.x - box.w / 2, dy = p.y - box.y - box.h / 2
+  const a = (box.angle || 0) * Math.PI / 180
+  return { x: dx * Math.cos(a) + dy * Math.sin(a), y: dy * Math.cos(a) - dx * Math.sin(a) }
+}
+
+function hit(p) {
+  return boxes.findLast(b => {
+    const q = localPoint(p, b)
+    return Math.abs(q.x) < b.w / 2 + 5 && Math.abs(q.y) < b.h / 2 + 5
+  })
+}
+
+$('paper').onpointerdown = e => {
+  if (e.button !== 0 || drag) return
+  const start = point(e)
+  const resize = e.target === $('grip')
+  const box = resize ? selectedBox() : hit(start)
+  if (!box) {
+    if (!$('edit').hidden) document.querySelector('[data-tab=content]').click()
+    return
+  }
+  selectElement(box.key)
+  $('canvas').focus({ preventScroll: true })
+  $('paper').setPointerCapture(e.pointerId)
+  drag = { start, box, resize, initial: selectedStyle(), id: e.pointerId }
+}
+$('paper').onpointermove = e => {
+  const p = point(e)
+  if (!drag) {
+    $('canvas').style.cursor = hit(p) ? 'move' : 'default'
+    return
+  }
+  if (e.pointerId !== drag.id) return
+  const { start, box, resize, initial } = drag
+  const dx = p.x - start.x, dy = p.y - start.y
+  if (!drag.patch && Math.hypot(dx, dy) < 4) return
+  if (resize) {
+    const from = localPoint(start, box), to = localPoint(p, box)
+    const w = box.w + 2 * (to.x - from.x), h = box.h + 2 * (to.y - from.y)
+    drag.patch = 'width' in initial
+      ? { width: constrain('width', w), height: constrain('height', h) }
+      : { size: constrain('size', initial.size * (w * box.w + h * box.h) / (box.w ** 2 + box.h ** 2)) }
+  } else {
+    drag.patch = { x: constrain('x', initial.x + dx), y: constrain('y', initial.y + dy) }
+  }
+  // Preview movement without adding history entries or writing large project files mid-drag.
+  const preview = { ...deck, slides: deck.slides.slice() }
+  const slide = preview.slides[index] = { ...item() }
+  setStyle(preview, slide, box.key, drag.patch, false)
+  boxes = draw($('canvas'), preview, index, photos)
+  renderInspector(null, { ...initial, ...drag.patch })
+}
+$('paper').onpointerup = $('paper').onpointercancel = $('paper').onlostpointercapture = e => {
+  if (!drag || e.pointerId !== drag.id) return
+  const { patch } = drag
+  drag = null
+  if (patch && e.type === 'pointerup') updateStyle(patch)
+  else if (patch) render()
+}
+
+$('uploadFont').onclick = () => $('fontFile').click()
+$('fontFile').onchange = async e => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  if (!/\.(ttf|otf|woff2?)$/i.test(file.name) || file.size > 4 * 1024 ** 2)
+    return notify('Choose a TTF, OTF, WOFF or WOFF2 font up to 4 MB.')
+  const target = item(), key = element.value, all = allSlides
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result.split(',')[1])
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    })
+    await registerFont(data)
+    if (!deck.slides.includes(target)) return
+    const faces = deck.typefaces || []
+    let font = faces.findIndex(face => face.data === data)
+    if (font === -1 && faces.length >= 6) return notify('This project already has six custom fonts.')
+    change(() => {
+      if (font === -1) {
+        font = faces.length
+        deck.typefaces = [...faces, { name: file.name.slice(0, 100), data }]
+      }
+      setStyle(deck, target, key, { font, weight: 400 }, all)
+    })
+  } catch {
+    notify('Could not load this font. Try a different font file.')
+  }
+}
+
 function resize() {
   const view = $('viewport')
   const fit = Math.min((view.clientWidth - (innerWidth <= 740 ? 88 : 144)) / 1080,
@@ -353,13 +566,13 @@ function render(field) {
   while (list.childElementCount > n) list.lastChild.remove()
   while (list.childElementCount < n) thumbnail(list.childElementCount)
   deck.slides.forEach((entry, i) => {
-    if (field && locals.includes(field) && index !== i) return
+    if (field && (locals.includes(field) || (field.startsWith('edit:') && !allSlides)) && index !== i) return
     const button = list.children[i]
     button.title = 'Slide ' + (i + 1) + ' · ' + entry.title.replaceAll('\n', ' ')
     button.setAttribute('aria-label', button.title)
     button.classList.toggle('active', index === i)
     button.setAttribute('aria-current', index === i)
-    draw(button.firstChild, deck, i, photos.get(entry.photo))
+    draw(button.firstChild, deck, i, photos)
   })
   const label = 'Slide ' + (index + 1)
   $('position').textContent = label + ' of ' + n
@@ -367,7 +580,7 @@ function render(field) {
   $('role').textContent = index === 0 ? 'Cover' : index === n - 1 ? 'End' : 'Content'
   $('resolution').textContent = n + (n === 1 ? ' slide' : ' slides') + ' · PNG · 1080 × ' + deck.height + ' px'
   const canvas = $('viewer').open ? $('full') : $('canvas')
-  draw(canvas, deck, index, photos.get(s.photo))
+  boxes = draw(canvas, deck, index, photos)
   canvas.setAttribute('aria-label', [label, s.title, s.body].join(' · '))
   $('progress').textContent = (index + 1) + ' / ' + n
 
@@ -398,6 +611,7 @@ function render(field) {
   measure.font = '600 15px "DM Sans"'
   $('name').style.width = Math.ceil(measure.measureText(deck.name || $('name').placeholder).width + 4) + 'px'
   resize()
+  renderInspector(field)
 }
 
 for (const id of [...globals, ...locals]) {
@@ -405,6 +619,9 @@ for (const id of [...globals, ...locals]) {
   input.oninput = () => change(() => {
     const target = globals.includes(id) ? deck : item()
     if (id === 'height') zoom = null
+    if (id === 'brand' || id === 'handle') setStyle(deck, item(), id, { label: undefined }, true)
+    if (id === 'font') setStyle(deck, item(), 'title', { font: undefined }, true)
+    if (id === 'size') setStyle(deck, item(), 'title', { size: undefined }, true)
     if (input.type === 'checkbox') target[id] = input.checked
     else target[id] = ['size', 'height', 'shade'].includes(id) ? Number(input.value) : input.value
   }, id)
@@ -418,11 +635,15 @@ each('[data-tab]', tab => {
       $(other.dataset.tab).hidden = other !== tab
     })
     document.querySelector('.panels').scrollTop = 0
+    renderInspector()
   }
 })
 
 each('[data-align]', b => {
-  b.onclick = () => change(() => { item().align = b.dataset.align })
+  b.onclick = () => change(() => {
+    item().align = b.dataset.align
+    for (const key of ['title', 'body']) setStyle(deck, item(), key, { align: b.dataset.align }, false)
+  })
 })
 const textBars = '<rect x="2" y="3" width="26" height="3" rx="1"/><rect x="2" y="9" width="18" height="3" rx="1"/>'
 const picture = '<rect x="2" y="15" width="26" height="17" rx="2" opacity=".4"/><path d="M3 30l7-9 5 5 4-4 8 8Z"/>'
@@ -506,7 +727,17 @@ for (const id of ['minus', 'plus']) {
 }
 new ResizeObserver(resize).observe($('viewport'))
 window.onkeydown = e => {
-  if (e.target.matches('input, textarea, select') || document.querySelector('dialog[open]:not(#viewer)')) return
+  if (drag || e.target.matches('input, textarea, select') || document.querySelector('dialog[open]:not(#viewer)')) return
+  if (e.target === $('canvas') && !$('edit').hidden) {
+    if (e.key === 'Escape') return document.querySelector('[data-tab=content]').click()
+    if (e.key.startsWith('Arrow') && !e.altKey) {
+      e.preventDefault()
+      const axis = ['ArrowLeft', 'ArrowRight'].includes(e.key) ? 'x' : 'y'
+      const step = (e.shiftKey ? 10 : 1) * (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1)
+      updateStyle({ [axis]: constrain(axis, selectedStyle()[axis] + step) })
+      return
+    }
+  }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     const dir = e.key === 'ArrowLeft' ? -1 : 1
     if (e.altKey && !$('viewer').open) move(index, index + dir)
@@ -593,28 +824,29 @@ async function loadPhoto(src) {
 }
 
 $('upload').onclick = () => $('photoFile').click()
+$('uploadLogo').onclick = () => $('logoFile').click()
 $('clearPhoto').onclick = () => change(() => { item().photo = '' })
-$('photoFile').onchange = async e => {
+$('photoFile').onchange = $('logoFile').onchange = async e => {
   const file = e.target.files[0]
   e.target.value = ''
   if (!file) return
   if (file.size > 15 * 1024 ** 2 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
     return notify('Choose a JPG, PNG or WebP under 15 MB.')
-  const target = item()
+  const target = item(), logo = e.target === $('logoFile'), all = allSlides
   try {
     const bitmap = await createImageBitmap(file)
-    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, (logo ? 512 : 2000) / Math.max(bitmap.width, bitmap.height))
     const c = make('canvas')
     c.width = Math.max(1, Math.round(bitmap.width * scale))
     c.height = Math.max(1, Math.round(bitmap.height * scale))
     const ctx = c.getContext('2d')
-    ctx.fillStyle = target.bg
-    ctx.fillRect(0, 0, c.width, c.height)
     ctx.drawImage(bitmap, 0, 0, c.width, c.height)
     bitmap.close()
-    const src = c.toDataURL('image/jpeg', .9)
+    const src = c.toDataURL(logo ? 'image/png' : file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp', .9)
+    if (src.length > (logo ? 1600000 : 6000000)) return notify('Choose a smaller image.')
     await loadPhoto(src)
     if (deck.slides.includes(target)) change(() => {
+      if (logo) return setStyle(deck, target, 'logo', { source: src, fit: 'contain' }, all)
       target.photo = src
       if (target.layout === 'Text') target.layout = 'Below'
     })
@@ -629,7 +861,7 @@ $('projectFile').onchange = async e => {
   e.target.value = ''
   if (!file) return
   try {
-    if (file.size > 125000000) throw Error()
+    if (file.size > projectLimit) throw Error()
     const next = await parseFile(await file.text())
     if ($('project').open) replace(next, true)
   } catch {
@@ -662,7 +894,7 @@ $('all').onclick = async () => {
   try {
     for (let i = 0; i < deck.slides.length; i++) {
       $('all').textContent = 'Exporting ' + (i + 1) + ' of ' + deck.slides.length
-      draw(canvas, deck, i, photos.get(deck.slides[i].photo))
+      draw(canvas, deck, i, photos)
       const blob = await new Promise(resolve => canvas.toBlob(resolve))
       if (!$('download').open) return
       files[number(i) + '.png'] = new Uint8Array(await blob.arrayBuffer())
@@ -682,8 +914,7 @@ try {
   const result = await openDraft()
   db = result.db
   if (result.draft) {
-    for (const s of result.draft.slides) if (s.photo) await loadPhoto(s.photo)
-    deck = result.draft
+    deck = await prepare(result.draft)
   }
 } catch {
   $('saved').lastElementChild.textContent = 'Draft unavailable'

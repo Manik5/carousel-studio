@@ -202,3 +202,31 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px }
   #viewer .prev, #viewer .next { width: 34px; height: 34px }
   #full { max-width: calc(100vw - 84px) }
 }
+
+#paper { position: relative; margin: auto; flex: none; isolation: isolate }
+#canvas { display: block; cursor: default; outline: 0; touch-action: none }
+#canvas:focus-visible { outline: 2px solid var(--purple) }
+#selection { position: absolute; border: 1.5px solid var(--purple); outline: 1px solid #fff9; pointer-events: none }
+#grip { position: absolute; right: -7px; bottom: -7px; width: 13px; height: 13px; border: 2px solid var(--purple); background: white; border-radius: 50%; pointer-events: auto; touch-action: none; cursor: nwse-resize }
+#grip::before { content: ''; position: absolute; inset: -7px }
+#edit .row, #logoActions .row { gap: 8px }
+#element { font-weight: 650; margin: 12px 0 }
+#scope button { flex: 1; font-size: 13px }
+#resetElement, #logoActions .row button { color: #6238d9; padding: 0 8px; font-size: 13px }
+#edit label { gap: 6px; margin-top: 15px; margin-bottom: 5px; font-size: 13px }
+#edit select, #edit input:not([type]), #edit input[type=number] { min-width: 0; padding: 8px 10px; height: 40px; font-size: 14px; font-weight: 450 }
+#edit .fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px }
+#edit .fields label, #labelField { flex-direction: column; align-items: flex-start }
+#edit label > select, #edit label > input[type=number] { width: 54% }
+#edit .fields input[type=number], #edit .fields select { width: 100% }
+#edit input[type=color] { width: 54%; cursor: pointer }
+#editImage, #editLogo, #uploadLogo { margin-top: 14px; width: 100% }
+#uploadFont { padding: 0 12px }
+#logoActions .row { justify-content: space-between }
+#missing { background: #fff3da; color: #764909; border-radius: 8px; padding: 10px 12px }
+#editHint { margin-top: 16px }
+@media (max-width: 740px) {
+  #grip { width: 18px; height: 18px; bottom: -9px; right: -9px }
+  #canvas { touch-action: pan-y }
+  #paper.selected #canvas { touch-action: none }
+}

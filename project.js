@@ -1,10 +1,34 @@
 import { themes, layouts, fonts, heights, slide } from './slides.js'
 import { artworks } from './art.js'
+import { elements, families, ranges } from './elements.js'
 
 export const limit = 20
+export const projectLimit = 200000000
 
 function validString(value, max) {
   return typeof value === 'string' && value.length <= max
+}
+
+function validStyles(styles, faces) {
+  if (styles === undefined) return true
+  if (!styles || typeof styles !== 'object' || Array.isArray(styles)) return false
+  return Object.entries(styles).every(([key, style]) => {
+    if (!Object.hasOwn(elements, key) || !style || typeof style !== 'object' || Array.isArray(style)) return false
+    return Object.entries(style).every(([name, value]) => {
+      if (Object.hasOwn(ranges, name)) {
+        const [min, max] = ranges[name]
+        return Number.isInteger(value) && value >= min && value <= max
+      }
+      if (name === 'font') return families.includes(value) || (key === 'title' && value === 'Editorial')
+        || (Number.isInteger(value) && value >= 0 && value < faces.length)
+      if (name === 'label') return ['brand', 'handle'].includes(key) && validString(value, key === 'brand' ? 35 : 40)
+      if (name === 'source') return key === 'logo' && (['none', 'default'].includes(value)
+        || (validString(value, 1600000) && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value)))
+      if (name === 'align') return ['left', 'center', 'right'].includes(value)
+      if (name === 'fit') return ['cover', 'contain'].includes(value)
+      return name === 'color' && validString(value, 7) && /^#[a-f0-9]{6}$/i.test(value)
+    })
+  })
 }
 
 function checkCopy(slides) {
@@ -17,7 +41,11 @@ function checkCopy(slides) {
 export function readProject(json) {
   const d = JSON.parse(json)
   checkCopy(d.slides)
-  if (!validString(d.name, 70) || !validString(d.brand, 35) || !validString(d.handle, 40)
+  const faces = d.typefaces === undefined ? [] : d.typefaces
+  if (!Array.isArray(faces) || faces.length > 6 || !faces.every(face => face && validString(face.name, 100)
+      && validString(face.data, 5600000) && /^[A-Za-z0-9+/]+=*$/.test(face.data))
+      || !validStyles(d.styles, faces)
+      || !validString(d.name, 70) || !validString(d.brand, 35) || !validString(d.handle, 40)
       || !Object.keys(themes).includes(d.theme) || !fonts.includes(d.font) || !heights.includes(d.height)
       || typeof d.numbers !== 'boolean' || typeof d.arrow !== 'boolean'
       || !Number.isInteger(d.size) || d.size < 55 || d.size > 140
@@ -25,7 +53,8 @@ export function readProject(json) {
         && layouts.includes(s.layout) && artworks.includes(s.art)
         && Number.isInteger(s.shade) && s.shade >= 0 && s.shade <= 100
         && [s.bg, s.detail, s.text].every(c => validString(c, 7) && /^#[a-f0-9]{6}$/i.test(c))
-        && validString(s.photo, 6000000) && (!s.photo || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(s.photo))))
+        && validStyles(s.styles, faces)
+        && validString(s.photo, 6000000) && (!s.photo || /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/.test(s.photo))))
     throw Error('Choose a valid Carousel Studio project file.')
   return d
 }

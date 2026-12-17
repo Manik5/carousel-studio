@@ -29,6 +29,7 @@
     <aside aria-label="Slide editor">
       <nav aria-label="Tools">
         <button data-tab="content" aria-pressed="true"><i data-icon="type"></i>Content</button>
+        <button data-tab="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>Edit</button>
         <button data-tab="design"><i data-icon="palette"></i>Design</button>
         <button data-tab="media"><i data-icon="image"></i>Media</button>
         <button data-tab="branding"><i data-icon="circle-user-round"></i>Brand</button>
@@ -60,6 +61,63 @@
             <button class="outline" id="earlier" aria-label="Move earlier" title="Move earlier"><i data-icon="arrow-left"></i></button>
             <button class="outline" id="later" aria-label="Move later" title="Move later"><i data-icon="arrow-right"></i></button>
           </div>
+          <p>Click an element on the slide to style it. Drag to move it.</p>
+        </section>
+        <section id="edit" hidden>
+          <div class="row"><h2>Edit element</h2><div class="spacer"></div><button id="resetElement">Reset</button></div>
+          <select id="element" aria-label="Element"></select>
+          <div id="scope" class="segments" role="group" aria-label="Apply edits to">
+            <button id="one" aria-pressed="true">This slide</button>
+            <button id="every" aria-pressed="false">All slides</button>
+          </div>
+          <p id="missing" hidden></p>
+          <div id="elementText">
+            <label id="labelField">Text<input data-prop="label" maxlength="40"></label>
+            <label for="family">Font family</label>
+            <div class="row">
+              <select id="family" data-prop="font"></select>
+              <button class="outline" id="uploadFont" title="Upload TTF, OTF, WOFF or WOFF2" aria-label="Upload font"><i data-icon="upload"></i></button>
+              <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
+            </div>
+            <div class="fields">
+              <label>Size (px)<input type="number" data-prop="size"></label>
+              <label>Weight<select data-prop="weight"></select></label>
+              <label>Letter spacing (px)<input type="number" data-prop="tracking"></label>
+              <label id="lineField">Line height (%)<input type="number" data-prop="leading"></label>
+            </div>
+            <label>Alignment<select data-prop="align">
+              <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+            </select></label>
+          </div>
+          <div id="logoActions">
+            <button class="outline" id="uploadLogo"><i data-icon="upload"></i>Upload logo</button>
+            <input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <div class="row"><button id="defaultLogo">Use default</button><button id="hideLogo">Hide logo</button></div>
+          </div>
+          <label id="elementColor">Color<input type="color" data-prop="color"></label>
+          <div class="fields" id="dimensions">
+            <label>Width (px)<input type="number" data-prop="width"></label>
+            <label>Height (px)<input type="number" data-prop="height"></label>
+          </div>
+          <div class="fields">
+            <label>Offset X (px)<input type="number" data-prop="x"></label>
+            <label>Offset Y (px)<input type="number" data-prop="y"></label>
+          </div>
+          <div id="graphicFields">
+            <label>Rotation (°)<input type="number" data-prop="angle"></label>
+            <label for="opacity">Opacity <output></output></label>
+            <input id="opacity" type="range" data-prop="opacity">
+            <div id="crop">
+              <label id="fitField">Image fit<select data-prop="fit"><option value="cover">Fill frame</option><option value="contain">Fit inside</option></select></label>
+              <label for="cropZoom">Crop zoom <output></output></label>
+              <input id="cropZoom" type="range" data-prop="zoom">
+              <label for="panX">Horizontal focus <output></output></label>
+              <input id="panX" type="range" data-prop="panX">
+              <label for="panY">Vertical focus <output></output></label>
+              <input id="panY" type="range" data-prop="panY">
+            </div>
+          </div>
+          <p id="editHint"></p>
         </section>
         <section id="design" hidden>
           <h2>Design</h2>
@@ -83,6 +141,7 @@
           <button class="upload" id="upload"><i data-icon="upload"></i>Upload image<small>JPG, PNG or WebP up to 15 MB</small></button>
           <input type="file" id="photoFile" accept="image/png,image/jpeg,image/webp" hidden>
           <button id="clearPhoto" class="outline" hidden>Remove image</button>
+          <button class="outline" id="editImage">Resize, rotate and crop</button>
           <h3>Artwork</h3>
           <p>Choose an illustration to replace the current media.</p>
           <div id="artworks"></div>
@@ -94,6 +153,7 @@
         </section>
         <section id="branding" hidden>
           <h2>Brand</h2>
+          <button class="outline" id="editLogo">Edit logo</button>
           <p>These details appear across all slides. Leave either field blank to hide it.</p>
           <label for="brand">Display name</label>
           <input id="brand" maxlength="35" placeholder="Your brand">
@@ -126,7 +186,12 @@
         </div>
       </div>
       <div class="stage">
-        <div id="viewport"><canvas id="canvas" width="1080" height="1350" role="img"></canvas></div>
+        <div id="viewport">
+          <div id="paper">
+            <canvas id="canvas" width="1080" height="1350" role="img" tabindex="0"></canvas>
+            <div id="selection" hidden><span id="grip" title="Drag to resize"></span></div>
+          </div>
+        </div>
         <button class="prev" title="Previous slide" aria-label="Previous slide"><i data-icon="chevron-left"></i></button>
         <button class="next" title="Next slide" aria-label="Next slide"><i data-icon="chevron-right"></i></button>
       </div>
